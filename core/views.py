@@ -3,4 +3,5 @@ from django.http import HttpResponse
 
 
 def hello(request):
-    return HttpResponse("Hello AccessDesk")
+    context = {"team_name": "samson"}
+    return render(request,"core/hello.html", context)
