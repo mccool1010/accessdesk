@@ -1,7 +1,18 @@
-from django.shortcuts import render
-from django.http import HttpResponse 
-
+from django.shortcuts import render , redirect
+from .forms import OrganizationForm
+from .models import Organization
 
 def hello(request):
-    context = {"team_name": "samson"}
+    newest = Organization.objects.order_by("created_at").last()
+    context = {"team_name": newest}
     return render(request,"core/hello.html", context)
+
+def add_organization(request):
+    if request.method == "POST":
+        form = OrganizationForm(request.POST)
+        if form.is_valid():
+            form.save()
+            return redirect("hello")
+    else: 
+        form = OrganizationForm()
+    return render(request , "core/add_organization.html",{"form":form})
