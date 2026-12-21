@@ -5,12 +5,20 @@ from django.contrib.auth.models import User
 
 
 class HelloPageTests(TestCase):
+    def setUp(self):
+        member = User.objects.create_user(username="sanon", password="whdj12345")
+        self.client.force_login(member)
+
+
     def test_hello_page_loads(self):
         response = self.client.get(reverse("hello"))
         self.assertEqual(response.status_code, 200)
 
 
 class AddOrganizationTest(TestCase):
+    def setUp(self):
+        member = User.objects.create_user(username="sanon", password="whdj12345")
+        self.client.force_login(member)
         
     def test_valid_organization(self):
         response = self.client.post(reverse( "add_organization"),{"name":"sanon"})
@@ -28,6 +36,11 @@ class AddOrganizationTest(TestCase):
         response = strict_client.post(reverse("add_organization"), {"name": "sanon"})
         self.assertEqual(response.status_code, 403)
         self.assertEqual(Organization.objects.count(), 0)
+    def test_stranger_cannot_add_organization(self):
+     self.client.logout()
+     response = self.client.post(reverse( "add_organization"),{"name":"sanon"})
+     self.assertEqual(response.status_code, 302)
+     self.assertEqual(Organization.objects.count(), 0)
 
 
 class AddOrganizationAPITests(TestCase):   
@@ -43,3 +56,4 @@ class AddOrganizationAPITests(TestCase):
         response = self.client.get(reverse("organization_list_api"))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()[0]["name"], "sanon")
+

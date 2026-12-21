@@ -27,7 +27,7 @@ Already in place:
 - Secrets are loaded from environment variables and never committed (`.env` is git-ignored)
 - A [gitleaks](https://github.com/gitleaks/gitleaks) pre-commit hook blocks commits that contain secrets
 - `DEBUG` is off unless explicitly turned on
-- API endpoints require login by default
+- All pages and API endpoints require login by default
 - CSRF protection on all forms
 - The Docker container runs as a non-root user, and secrets are passed in at runtime, not built into the image
 
