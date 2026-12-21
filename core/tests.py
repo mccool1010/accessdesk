@@ -1,7 +1,9 @@
 from django.test import TestCase , Client
 from django.urls import reverse
-from .models import Organization
+from .models import Organization , Employee
 from django.contrib.auth.models import User
+from django.db import IntegrityError
+from django.db.models import ProtectedError
 
 
 class HelloPageTests(TestCase):
@@ -56,4 +58,16 @@ class AddOrganizationAPITests(TestCase):
         response = self.client.get(reverse("organization_list_api"))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()[0]["name"], "sanon")
+class EmployeeTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(name="samson")
+        Employee.objects.create(organization=self.organization, name="alice")
 
+    def test_same_email_in_capitals_is_rejected(self):
+        with self.assertRaises(IntegrityError):
+            Employee.objects.create(organization=self.organization, name="alice", email="alice@samson.com")
+            Employee.objects.create(organization=self.organization, name="alice", email="Alice@Samson.com")
+
+    def test_organization_with_employees_cannot_be_deleted(self):
+        with self.assertRaises(ProtectedError):
+            self.organization.delete()
