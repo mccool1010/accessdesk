@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Organization , Employee , ConnectedApp
+from .models import Organization , Employee , ConnectedApp , AccessGrant
 
 
 @admin.register(Organization)
@@ -16,3 +16,7 @@ class ConnectedAppAdmin  (admin.ModelAdmin):
     list_display = ["name", "provider","owner", "organization", "connected_at"]
     search_fields= ["name"]
     list_filter = ["provider"]
+@admin.register(AccessGrant)
+class AccessGrantAdmin(admin.ModelAdmin):
+    list_display =["scope","app","granted_at"]
+    search_fields = ["scope"] 

@@ -1,6 +1,6 @@
 from django.test import TestCase , Client
 from django.urls import reverse
-from .models import Organization , Employee , ConnectedApp
+from .models import Organization , Employee , ConnectedApp , AccessGrant
 from django.contrib.auth.models import User
 from django.db import IntegrityError
 from django.db.models import ProtectedError
@@ -81,3 +81,19 @@ class ConnectedAppTests(TestCase):
         app = ConnectedApp(organization=self.samson, owner=self.bob, name="Notion AI", provider="google")
         with self.assertRaises(ValidationError):
             app.full_clean()
+class AccessGrantTests(TestCase):
+    def setUp(self):
+                self.samson = Organization.objects.create(name="samson")
+                self.alice = Employee.objects.create(organization=self.samson, name="alice", email="alice@samson.com")
+                self.app = ConnectedApp.objects.create(organization=self.samson, owner=self.alice, name="Notion AI", provider="google")
+                AccessGrant.objects.create(app=self.app, scope="https://www.googleapis.com/auth/gmail.readonly")
+            
+
+    def test_same_scope_twice_is_rejected(self):
+        with self.assertRaises(IntegrityError):
+            AccessGrant.objects.create(app=self.app, scope="https://www.googleapis.com/auth/gmail.readonly")
+
+    def test_deleting_app_deletes_its_grants(self):
+        self.app.delete()
+        self.assertEqual(AccessGrant.objects.count(), 0)
+       

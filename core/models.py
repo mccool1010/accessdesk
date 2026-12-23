@@ -39,6 +39,22 @@ class ConnectedApp(models.Model):
          if self.organization_id and self.owner_id:
             if self.owner.organization != self.organization:
                 raise ValidationError("The owner must belong to the same organization as the app.")
-
     def __str__(self):
             return self.name
+class AccessGrant(models.Model):
+    app = models.ForeignKey(ConnectedApp, on_delete=models.CASCADE)
+    scope = models.CharField(max_length=255)
+    granted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["app", "scope"],
+                name="unique_scope_per_app",
+            ),
+        ]
+
+    def __str__(self):
+        return self.scope
+
+    
