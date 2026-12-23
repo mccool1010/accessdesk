@@ -1,6 +1,6 @@
 from django.db import models
-from django.db.models.functions import Lower
-
+from django.db.models.functions import Lower 
+from django.core.exceptions import ValidationError
 
 
 class Organization (models.Model):
@@ -24,3 +24,21 @@ class Employee(models.Model):
 
     def __str__(self):
         return self.name
+class ConnectedApp(models.Model):
+    class Provider(models.TextChoices):
+        GITHUB = "github", "GitHub"
+        GOOGLE= "google", "Google Workspace"
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT)
+    owner = models.ForeignKey(Employee, on_delete=models.PROTECT)
+    name = models.CharField(max_length=200)
+    provider = models.CharField(max_length=20, choices=Provider.choices)
+    connected_at = models.DateTimeField(auto_now_add=True)
+    
+
+    def clean(self):
+         if self.organization_id and self.owner_id:
+            if self.owner.organization != self.organization:
+                raise ValidationError("The owner must belong to the same organization as the app.")
+
+    def __str__(self):
+            return self.name

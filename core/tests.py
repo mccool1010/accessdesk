@@ -1,10 +1,10 @@
 from django.test import TestCase , Client
 from django.urls import reverse
-from .models import Organization , Employee
+from .models import Organization , Employee , ConnectedApp
 from django.contrib.auth.models import User
 from django.db import IntegrityError
 from django.db.models import ProtectedError
-
+from django.core.exceptions import ValidationError
 
 class HelloPageTests(TestCase):
     def setUp(self):
@@ -71,3 +71,13 @@ class EmployeeTests(TestCase):
     def test_organization_with_employees_cannot_be_deleted(self):
         with self.assertRaises(ProtectedError):
             self.organization.delete()
+class ConnectedAppTests(TestCase):
+    def setUp(self):
+        self.samson = Organization.objects.create(name="samson")
+        self.sensei = Organization.objects.create(name="sensei")
+        self.bob = Employee.objects.create(organization=self.sensei, name="bob", email="bob@sensei.com")
+
+    def test_owner_from_other_organization_is_rejected(self):
+        app = ConnectedApp(organization=self.samson, owner=self.bob, name="Notion AI", provider="google")
+        with self.assertRaises(ValidationError):
+            app.full_clean()
