@@ -8,13 +8,18 @@ from django.core.exceptions import ValidationError
 
 class HelloPageTests(TestCase):
     def setUp(self):
-        member = User.objects.create_user(username="sanon", password="whdj12345")
-        self.client.force_login(member)
-
+        self.member = User.objects.create_user(username="sanon", password="whdj12345")
+        self.client.force_login(self.member)
 
     def test_hello_page_loads(self):
         response = self.client.get(reverse("hello"))
         self.assertEqual(response.status_code, 200)
+    def test_hello_hides_other_organizations(self):
+        Organization.objects.create(name="samson")
+        sensei = Organization.objects.create(name="sensei")
+        Membership.objects.create(user=self.member, organization=sensei)
+        response = self.client.get(reverse("hello"))
+        self.assertNotContains(response, "samson")
 
 
 class AddOrganizationTest(TestCase):
@@ -52,12 +57,22 @@ class AddOrganizationAPITests(TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_logged_in_user_sees_organizations(self):
-        Organization.objects.create(name="sanon")
+        organization = Organization.objects.create(name="sanon")
         user = User.objects.create_user(username="sanon", password="pass12345")
+        Membership.objects.create(user=user, organization=organization)
         self.client.force_login(user)
         response = self.client.get(reverse("organization_list_api"))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()[0]["name"], "sanon")
+    def test_user_only_sees_own_organization(self):
+     samson  = Organization.objects.create(name="samson")
+     Organization.objects.create(name="sensei")
+     dana = User.objects.create_user(username="dana", password="test112334")
+     Membership.objects.create(user=dana, organization=samson)  
+     self.client.force_login(dana)
+     response = self.client.get(reverse("organization_list_api"))
+     names = [org["name"] for org in response.json()]
+     self.assertEqual(names, ["samson"])
 class EmployeeTests(TestCase):
     def setUp(self):
         self.organization = Organization.objects.create(name="samson")

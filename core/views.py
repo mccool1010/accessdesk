@@ -5,8 +5,8 @@ from rest_framework import generics
 from .serializers import OrganizationSerializer
 
 def hello(request):
-    newest = Organization.objects.order_by("created_at").last()
-    context = {"team_name": newest}
+    my_organization = Organization.objects.filter(membership__user=request.user).first()
+    context = {"team_name": my_organization}
     return render(request,"core/hello.html", context)
 
 def add_organization(request):
@@ -21,5 +21,8 @@ def add_organization(request):
 
 
 class OrganizationListAPI(generics.ListAPIView):
-    queryset = Organization.objects.all()
-    serializer_class = OrganizationSerializer
+        serializer_class = OrganizationSerializer
+        def get_queryset(self):
+          return Organization.objects.filter(membership__user=self.request.user)
+    
+        
