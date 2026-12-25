@@ -1,6 +1,7 @@
 from django.db import models
 from django.db.models.functions import Lower 
 from django.core.exceptions import ValidationError
+from django.conf import settings
 
 
 class Organization (models.Model):
@@ -57,4 +58,13 @@ class AccessGrant(models.Model):
     def __str__(self):
         return self.scope
 
-    
+class Membership(models.Model):
+    class Role(models.TextChoices):
+
+        ADMIN = "admin" , "Admin"
+        VIEWER = "viewer", "Viewer"
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT)
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.VIEWER)
+    def __str__(self):
+        return f"{self.user} - {self.organization}"

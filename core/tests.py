@@ -1,6 +1,6 @@
 from django.test import TestCase , Client
 from django.urls import reverse
-from .models import Organization , Employee , ConnectedApp , AccessGrant
+from .models import Organization , Employee , ConnectedApp , AccessGrant , Membership
 from django.contrib.auth.models import User
 from django.db import IntegrityError
 from django.db.models import ProtectedError
@@ -96,4 +96,16 @@ class AccessGrantTests(TestCase):
     def test_deleting_app_deletes_its_grants(self):
         self.app.delete()
         self.assertEqual(AccessGrant.objects.count(), 0)
-       
+class MembershipTests(TestCase):
+    def setUp(self):
+        self.samson = Organization.objects.create(name="samson")
+        self.sensei = Organization.objects.create(name="sensei")
+        self.dana = User.objects.create_user(username="dana", password="test12345")
+        self.membership = Membership.objects.create(user=self.dana, organization=self.samson)
+
+    def test_new_member_starts_as_viewer(self):
+                self.assertEqual(self.membership.role, Membership.Role.VIEWER)
+
+    def test_one_login_cannot_join_two_organizations(self):
+        with self.assertRaises(IntegrityError):
+            Membership.objects.create(user=self.dana, organization=self.sensei)
