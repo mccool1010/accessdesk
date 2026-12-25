@@ -22,7 +22,7 @@ OAuth tokens are the most valuable asset, because one stolen token can expose da
 |---|---|---|---|---|
 | T1 | Former employee | Logs in with access nobody removed | Disable the account and revoke access the moment they leave; keep their records | Planned |
 | T2 | Employee | Changes an ID in the address to see other people's data | Check permission on every object, not only at login | Partly done: pages and API show only your own organization |
-| T3 | Employee | Makes themselves an admin | Only admins can change roles; every change is logged | Planned |
+| T3 | Employee | Makes themselves an admin | Only admins can change roles; every change is logged | Partly done: only superusers create organizations and edit memberships; logging comes with the audit log |
 | T4 | Outsider | Steals or guesses an admin's password | MFA and login rate limits; reset the password and end all sessions if it is stolen | Planned |
 | T5 | Outsider | Opens a page or API that needs no login | Require login by default on all pages and APIs | In place |
 | T6 | Anyone who gets in | Steals OAuth tokens from the database | Encrypt tokens, keep the key outside the database, request read-only access by default | Planned |

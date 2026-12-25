@@ -3,6 +3,7 @@ from .forms import OrganizationForm
 from .models import Organization
 from rest_framework import generics
 from .serializers import OrganizationSerializer
+from django.core.exceptions import PermissionDenied
 
 def hello(request):
     my_organization = Organization.objects.filter(membership__user=request.user).first()
@@ -10,6 +11,9 @@ def hello(request):
     return render(request,"core/hello.html", context)
 
 def add_organization(request):
+    
+    if not request.user.is_superuser:
+        raise PermissionDenied
     if request.method == "POST":
         form = OrganizationForm(request.POST)
         if form.is_valid():

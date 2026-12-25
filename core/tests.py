@@ -24,7 +24,7 @@ class HelloPageTests(TestCase):
 
 class AddOrganizationTest(TestCase):
     def setUp(self):
-        member = User.objects.create_user(username="sanon", password="whdj12345")
+        member = User.objects.create_superuser(username="sanon", password="whdj12345")
         self.client.force_login(member)
         
     def test_valid_organization(self):
@@ -48,6 +48,12 @@ class AddOrganizationTest(TestCase):
      response = self.client.post(reverse( "add_organization"),{"name":"sanon"})
      self.assertEqual(response.status_code, 302)
      self.assertEqual(Organization.objects.count(), 0)
+    def test_normal_user_cannot_add_organization(self):
+        member = User.objects.create_user(username="brad", password="31dj12345")
+        self.client.force_login(member)
+        response = self.client.post(reverse("add_organization"), {"name": "viewer-org"})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(Organization.objects.count(), 0)
 
 
 class AddOrganizationAPITests(TestCase):   
