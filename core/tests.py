@@ -1,6 +1,6 @@
 from django.test import TestCase , Client
 from django.urls import reverse
-from .models import Organization , Employee , ConnectedApp , AccessGrant , Membership
+from .models import Organization , Employee , ConnectedApp , AccessGrant , Membership , AuditLog
 from django.contrib.auth.models import User
 from django.db import IntegrityError
 from django.db.models import ProtectedError
@@ -31,6 +31,9 @@ class AddOrganizationTest(TestCase):
         response = self.client.post(reverse( "add_organization"),{"name":"sanon"})
         self.assertEqual(Organization.objects.count(),1)
         self.assertRedirects(response, reverse("hello"))
+        self.assertEqual(AuditLog.objects.count(), 1)
+        self.assertEqual(AuditLog.objects.first().action, "created organization sanon")
+        self.assertEqual(AuditLog.objects.first().actor_name, "sanon")
     
     def test_duplicate_name_is_rejected(self):
         Organization.objects.create(name="sanon")                             
@@ -54,6 +57,7 @@ class AddOrganizationTest(TestCase):
         response = self.client.post(reverse("add_organization"), {"name": "viewer-org"})
         self.assertEqual(response.status_code, 403)
         self.assertEqual(Organization.objects.count(), 0)
+        self.assertEqual(AuditLog.objects.count(), 0)
 
 
 class AddOrganizationAPITests(TestCase):   

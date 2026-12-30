@@ -4,6 +4,7 @@ from .models import Organization
 from rest_framework import generics
 from .serializers import OrganizationSerializer
 from django.core.exceptions import PermissionDenied
+from .audit import record
 
 def hello(request):
     my_organization = Organization.objects.filter(membership__user=request.user).first()
@@ -17,7 +18,8 @@ def add_organization(request):
     if request.method == "POST":
         form = OrganizationForm(request.POST)
         if form.is_valid():
-            form.save()
+            organization = form.save()
+            record(request.user, f"created organization {organization.name}", organization)
             return redirect("hello")
     else: 
         form = OrganizationForm()
