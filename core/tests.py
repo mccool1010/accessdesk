@@ -7,7 +7,7 @@ from django.db.models import ProtectedError
 from django.core.exceptions import ValidationError
 from .audit import record, verify_chain
 from unittest.mock import patch
-from .github import fetch_installations
+from .github import fetch_installations, save_installations
 
 class HelloPageTests(TestCase):
     def setUp(self):
@@ -185,3 +185,26 @@ class GitHubFetchTests(TestCase):
         fake_get.return_value.raise_for_status.side_effect = Exception("401 Unauthorized")
         with self.assertRaises(Exception):
             fetch_installations("test-org", "wrong-token")
+
+
+class GitHubSaveTests(TestCase):
+    def setUp(self):
+        self.samson = Organization.objects.create(name="samson")
+        self.installations = [
+            {"app_slug": "renovate", "permissions": {"contents": "write", "members": "read"}},
+        ]
+
+    def test_saves_app_and_its_permissions(self):
+        save_installations(self.samson, self.installations)
+        app = ConnectedApp.objects.get(name="renovate")
+        self.assertEqual(app.provider, "github")
+        self.assertEqual(app.organization, self.samson)
+        self.assertIsNone(app.owner)
+        scopes = sorted(grant.scope for grant in AccessGrant.objects.filter(app=app))
+        self.assertEqual(scopes, ["contents:write", "members:read"])
+
+    def test_scanning_twice_makes_no_duplicates(self):
+        save_installations(self.samson, self.installations)
+        save_installations(self.samson, self.installations)
+        self.assertEqual(ConnectedApp.objects.count(), 1)
+        self.assertEqual(AccessGrant.objects.count(), 2)

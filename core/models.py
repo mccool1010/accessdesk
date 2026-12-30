@@ -31,7 +31,7 @@ class ConnectedApp(models.Model):
         GITHUB = "github", "GitHub"
         GOOGLE= "google", "Google Workspace"
     organization = models.ForeignKey(Organization, on_delete=models.PROTECT)
-    owner = models.ForeignKey(Employee, on_delete=models.PROTECT)
+    owner = models.ForeignKey(Employee, on_delete=models.PROTECT, null=True, blank=True)
     name = models.CharField(max_length=200)
     provider = models.CharField(max_length=20, choices=Provider.choices)
     connected_at = models.DateTimeField(auto_now_add=True)
