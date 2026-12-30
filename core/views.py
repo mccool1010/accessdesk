@@ -5,7 +5,8 @@ from rest_framework import generics
 from .serializers import OrganizationSerializer
 from django.core.exceptions import PermissionDenied
 from .audit import record
-
+from .models import ConnectedApp
+from .risk import risk_level
 def hello(request):
     my_organization = Organization.objects.filter(membership__user=request.user).first()
     context = {"team_name": my_organization}
@@ -24,11 +25,18 @@ def add_organization(request):
     else: 
         form = OrganizationForm()
     return render(request , "core/add_organization.html",{"form":form})
-
+def apps_list(request):
+    apps = ConnectedApp.objects.filter(organization__membership__user=request.user)
+    rows = []
+    for app in apps:
+        scopes = [grant.scope for grant in app.accessgrant_set.all()]
+        rows.append({"app": app, "scopes": scopes, "risk": risk_level(scopes)})
+    return render(request, "core/apps_list.html", {"rows": rows})
 
 class OrganizationListAPI(generics.ListAPIView):
         serializer_class = OrganizationSerializer
         def get_queryset(self):
           return Organization.objects.filter(membership__user=self.request.user)
+    
     
         

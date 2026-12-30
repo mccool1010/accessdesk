@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Access Desk - Apps</title>
+</head>
+<body>
+    <h1>Connected apps</h1>
+
+    {% for row in rows %}
+        <div>
+            <h2>{{ row.app.name }}</h2>
+            <p>Provider: {{ row.app.get_provider_display }}</p>
+            <p>
+                Owner:
+                {% if row.app.owner %}
+                    {{ row.app.owner.name }}
+                {% else %}
+                    ⚠️ No owner — needs review
+                {% endif %}
+            </p>
+            <p>Risk: {{ row.risk }}</p>
+            <p>Permissions:</p>
+            <ul>
+                {% for scope in row.scopes %}
+                    <li>{{ scope }}</li>
+                {% empty %}
+                    <li>No permissions recorded</li>
+                {% endfor %}
+            </ul>
+        </div>
+        <hr>
+    {% empty %}
+        <p>No apps found yet.</p>
+    {% endfor %}
+</body>
+</html>

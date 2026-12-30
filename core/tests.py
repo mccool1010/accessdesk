@@ -8,6 +8,8 @@ from django.core.exceptions import ValidationError
 from .audit import record, verify_chain
 from unittest.mock import patch
 from .github import fetch_installations, save_installations
+from .risk import risk_level
+from django.core.management import call_command
 
 class HelloPageTests(TestCase):
     def setUp(self):
@@ -208,3 +210,80 @@ class GitHubSaveTests(TestCase):
         save_installations(self.samson, self.installations)
         self.assertEqual(ConnectedApp.objects.count(), 1)
         self.assertEqual(AccessGrant.objects.count(), 2)
+
+class RiskLevelTests(TestCase):
+    def test_dangerous_write_is_high(self):
+        self.assertEqual(risk_level(["metadata:read", "contents:write"]), "high")
+
+    def test_other_write_is_medium(self):
+        self.assertEqual(risk_level(["issues:write"]), "medium")
+
+    def test_read_only_is_low(self):
+        self.assertEqual(risk_level(["metadata:read"]), "low")
+
+    def test_no_scopes_is_low(self):
+        self.assertEqual(risk_level([]), "low")
+
+
+class AppsListPageTests(TestCase):
+    def setUp(self):
+        self.samson = Organization.objects.create(name="samson")
+        self.sensei = Organization.objects.create(name="sensei")
+        self.member = User.objects.create_user(username="brad", password="whdj12345")
+        Membership.objects.create(user=self.member, organization=self.samson)
+        alice = Employee.objects.create(organization=self.samson, name="alice", email="alice@samson.test")
+        notion = ConnectedApp.objects.create(organization=self.samson, owner=alice, name="Notion", provider="google")
+        AccessGrant.objects.create(app=notion, scope="metadata:read")
+        renovate = ConnectedApp.objects.create(organization=self.samson, name="renovate", provider="github")
+        AccessGrant.objects.create(app=renovate, scope="contents:write")
+        ConnectedApp.objects.create(organization=self.sensei, name="secret-sensei-app", provider="github")
+        self.client.force_login(self.member)
+
+    def test_logged_out_is_sent_to_login(self):
+        self.client.logout()
+        response = self.client.get(reverse("apps_list"))
+        self.assertEqual(response.status_code, 302)
+
+    def test_shows_own_organization_apps(self):
+        response = self.client.get(reverse("apps_list"))
+        self.assertContains(response, "Notion")
+        self.assertContains(response, "renovate")
+
+    def test_hides_other_organization_apps(self):
+        response = self.client.get(reverse("apps_list"))
+        self.assertNotContains(response, "secret-sensei-app")
+
+    def test_user_without_membership_sees_nothing(self):
+        stranger = User.objects.create_user(username="stranger", password="whdj12345")
+        self.client.force_login(stranger)
+        response = self.client.get(reverse("apps_list"))
+        self.assertNotContains(response, "Notion")
+        self.assertContains(response, "No apps found yet.")
+
+    def test_shows_risk_and_missing_owner(self):
+        response = self.client.get(reverse("apps_list"))
+        self.assertContains(response, "Risk: high")
+        self.assertContains(response, "Risk: low")
+        self.assertContains(response, "No owner")
+        self.assertContains(response, "alice")
+
+
+class ScanGitHubCommandTests(TestCase):
+    def setUp(self):
+        self.samson = Organization.objects.create(name="samson")
+        self.admin = User.objects.create_user(username="sanon", password="whdj12345")
+
+    @patch.dict("os.environ", {"GITHUB_TOKEN": "fake-token", "GITHUB_ORG": "fake-org"})
+    @patch("core.management.commands.scan_github.fetch_installations")
+    def test_scan_saves_apps_and_records_audit(self, fake_fetch):
+        fake_fetch.return_value = [
+            {"app_slug": "renovate", "permissions": {"contents": "write"}},
+        ]
+        call_command("scan_github", "samson", "sanon")
+        fake_fetch.assert_called_once_with("fake-org", "fake-token")
+        self.assertTrue(ConnectedApp.objects.filter(organization=self.samson, name="renovate").exists())
+        entry = AuditLog.objects.get()
+        self.assertEqual(entry.actor_name, "sanon")
+        self.assertEqual(entry.organization, self.samson)
+        self.assertIn("scanned GitHub", entry.action)
+        self.assertTrue(verify_chain())
