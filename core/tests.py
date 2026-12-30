@@ -6,6 +6,8 @@ from django.db import IntegrityError
 from django.db.models import ProtectedError
 from django.core.exceptions import ValidationError
 from .audit import record, verify_chain
+from unittest.mock import patch
+from .github import fetch_installations
 
 class HelloPageTests(TestCase):
     def setUp(self):
@@ -162,3 +164,24 @@ class AuditChainTests(TestCase):
         middle = AuditLog.objects.order_by("id")[1]
         middle.delete()
         self.assertFalse(verify_chain())
+
+
+class GitHubFetchTests(TestCase):
+    @patch("core.github.requests.get")
+    def test_returns_installations_and_sends_token(self, fake_get):
+        fake_get.return_value.json.return_value = {
+            "installations": [{"app_slug": "renovate", "permissions": {"contents": "write"}}]
+        }
+        apps = fetch_installations("test-org", "fake-token")
+        self.assertEqual(apps[0]["app_slug"], "renovate")
+        called_url = fake_get.call_args.args[0]
+        called_headers = fake_get.call_args.kwargs["headers"]
+        self.assertEqual(called_url, "https://api.github.com/orgs/test-org/installations")
+        self.assertEqual(called_headers["Authorization"], "Bearer fake-token")
+        self.assertEqual(fake_get.call_args.kwargs["timeout"], 10)
+
+    @patch("core.github.requests.get")
+    def test_github_error_is_not_ignored(self, fake_get):
+        fake_get.return_value.raise_for_status.side_effect = Exception("401 Unauthorized")
+        with self.assertRaises(Exception):
+            fetch_installations("test-org", "wrong-token")

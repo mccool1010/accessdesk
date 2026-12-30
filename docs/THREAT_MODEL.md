@@ -26,7 +26,7 @@ OAuth tokens are the most valuable asset, because one stolen token can expose da
 | T4 | Outsider | Steals or guesses an admin's password | MFA and login rate limits; reset the password and end all sessions if it is stolen | Planned |
 | T5 | Outsider | Opens a page or API that needs no login | Require login by default on all pages and APIs | In place |
 | T6 | Anyone who gets in | Steals OAuth tokens from the database | Encrypt tokens, keep the key outside the database, request read-only access by default | Planned |
-| T7 | Malicious admin | Deletes the audit log to hide their actions | Tamper-evident log, so changes and deletions can be detected | Planned |
+| T7 | Malicious admin | Deletes the audit log to hide their actions | Tamper-evident log, so changes and deletions can be detected | Partly done: hash-chained audit log; still needs an outside anchor and a scheduled check |
 
 ## Principles
 
