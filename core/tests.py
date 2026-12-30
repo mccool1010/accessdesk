@@ -7,7 +7,7 @@ from django.db.models import ProtectedError
 from django.core.exceptions import ValidationError
 from .audit import record, verify_chain
 from unittest.mock import patch
-from .github import fetch_installations, save_installations
+from .github import fetch_installations, save_installations, installation_settings_url
 from .risk import risk_level
 from django.core.management import call_command
 
@@ -172,7 +172,7 @@ class GitHubFetchTests(TestCase):
     @patch("core.github.requests.get")
     def test_returns_installations_and_sends_token(self, fake_get):
         fake_get.return_value.json.return_value = {
-            "installations": [{"app_slug": "renovate", "permissions": {"contents": "write"}}]
+            "installations": [{"id": 12345, "app_slug": "renovate", "permissions": {"contents": "write"}}]
         }
         apps = fetch_installations("test-org", "fake-token")
         self.assertEqual(apps[0]["app_slug"], "renovate")
@@ -193,7 +193,7 @@ class GitHubSaveTests(TestCase):
     def setUp(self):
         self.samson = Organization.objects.create(name="samson")
         self.installations = [
-            {"app_slug": "renovate", "permissions": {"contents": "write", "members": "read"}},
+            {"id": 12345, "app_slug": "renovate", "permissions": {"contents": "write", "members": "read"}},
         ]
 
     def test_saves_app_and_its_permissions(self):
@@ -202,6 +202,7 @@ class GitHubSaveTests(TestCase):
         self.assertEqual(app.provider, "github")
         self.assertEqual(app.organization, self.samson)
         self.assertIsNone(app.owner)
+        self.assertEqual(app.installation_id, 12345)
         scopes = sorted(grant.scope for grant in AccessGrant.objects.filter(app=app))
         self.assertEqual(scopes, ["contents:write", "members:read"])
 
@@ -277,7 +278,7 @@ class ScanGitHubCommandTests(TestCase):
     @patch("core.management.commands.scan_github.fetch_installations")
     def test_scan_saves_apps_and_records_audit(self, fake_fetch):
         fake_fetch.return_value = [
-            {"app_slug": "renovate", "permissions": {"contents": "write"}},
+            {"id": 12345, "app_slug": "renovate", "permissions": {"contents": "write"}},
         ]
         call_command("scan_github", "samson", "sanon")
         fake_fetch.assert_called_once_with("fake-org", "fake-token")
@@ -287,3 +288,25 @@ class ScanGitHubCommandTests(TestCase):
         self.assertEqual(entry.organization, self.samson)
         self.assertIn("scanned GitHub", entry.action)
         self.assertTrue(verify_chain())
+
+
+class RemoveLinkTests(TestCase):
+    def test_link_is_built_from_org_and_number(self):
+        url = installation_settings_url("my-org", 42)
+        self.assertEqual(url, "https://github.com/organizations/my-org/settings/installations/42")
+
+    def test_no_number_means_no_link(self):
+        self.assertIsNone(installation_settings_url("my-org", None))
+
+    @patch.dict("os.environ", {"GITHUB_ORG": "my-org"})
+    def test_apps_page_shows_link_only_for_github_app(self):
+        samson = Organization.objects.create(name="samson")
+        member = User.objects.create_user(username="brad", password="whdj12345")
+        Membership.objects.create(user=member, organization=samson)
+        ConnectedApp.objects.create(organization=samson, name="renovate", provider="github", installation_id=42)
+        ConnectedApp.objects.create(organization=samson, name="Notion", provider="google")
+        self.client.force_login(member)
+        response = self.client.get(reverse("apps_list"))
+        self.assertContains(response, 'href="https://github.com/organizations/my-org/settings/installations/42"')
+        self.assertContains(response, 'rel="noopener noreferrer"')
+        self.assertContains(response, "Remove on GitHub", count=1)

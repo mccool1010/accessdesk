@@ -15,7 +15,8 @@ class Employee(models.Model):
     organization = models.ForeignKey(Organization, on_delete=models.PROTECT)
     name = models.CharField(max_length=200)
     email = models.EmailField()
-    is_active = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True) 
+   
     class Meta:
         constraints = [
             models.UniqueConstraint(
@@ -33,7 +34,8 @@ class ConnectedApp(models.Model):
     organization = models.ForeignKey(Organization, on_delete=models.PROTECT)
     owner = models.ForeignKey(Employee, on_delete=models.PROTECT, null=True, blank=True)
     name = models.CharField(max_length=200)
-    provider = models.CharField(max_length=20, choices=Provider.choices)
+    provider = models.CharField(max_length=20, choices=Provider.choices) 
+    installation_id = models.PositiveBigIntegerField(null=True, blank=True)
     connected_at = models.DateTimeField(auto_now_add=True)
     
 

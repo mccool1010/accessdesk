@@ -7,6 +7,8 @@ from django.core.exceptions import PermissionDenied
 from .audit import record
 from .models import ConnectedApp
 from .risk import risk_level
+from .github import installation_settings_url
+import os
 def hello(request):
     my_organization = Organization.objects.filter(membership__user=request.user).first()
     context = {"team_name": my_organization}
@@ -26,11 +28,12 @@ def add_organization(request):
         form = OrganizationForm()
     return render(request , "core/add_organization.html",{"form":form})
 def apps_list(request):
+    github_org = os.environ.get("GITHUB_ORG")
     apps = ConnectedApp.objects.filter(organization__membership__user=request.user)
     rows = []
     for app in apps:
         scopes = [grant.scope for grant in app.accessgrant_set.all()]
-        rows.append({"app": app, "scopes": scopes, "risk": risk_level(scopes)})
+        rows.append({"app": app, "scopes": scopes, "risk": risk_level(scopes), "manage_url": installation_settings_url(github_org, app.installation_id)})
     return render(request, "core/apps_list.html", {"rows": rows})
 
 class OrganizationListAPI(generics.ListAPIView):

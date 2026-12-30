@@ -16,6 +16,12 @@ def save_installations(organization , installations):
             provider=ConnectedApp.Provider.GITHUB,
             name=install["app_slug"],
         )
+        app.installation_id = install["id"]
+        app.save(update_fields=["installation_id"])
         for permission, level in install["permissions"].items():
             AccessGrant.objects.get_or_create(app=app, scope=f"{permission}:{level}")
     return len(installations)
+def installation_settings_url(github_org, installation_id):
+    if installation_id is None:
+        return None
+    return f"https://github.com/organizations/{github_org}/settings/installations/{installation_id}"

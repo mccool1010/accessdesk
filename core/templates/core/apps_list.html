@@ -19,6 +19,9 @@
                 {% endif %}
             </p>
             <p>Risk: {{ row.risk }}</p>
+            {% if row.manage_url %}
+                <p><a href="{{ row.manage_url }}" target="_blank" rel="noopener noreferrer">Remove on GitHub ↗</a></p>
+            {% endif %}
             <p>Permissions:</p>
             <ul>
                 {% for scope in row.scopes %}
