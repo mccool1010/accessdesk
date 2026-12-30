@@ -2,6 +2,7 @@ from django.db import models
 from django.db.models.functions import Lower 
 from django.core.exceptions import ValidationError
 from django.conf import settings
+import hashlib
 
 
 class Organization (models.Model):
@@ -74,6 +75,19 @@ class AuditLog(models.Model):
     organization = models.ForeignKey(Organization, on_delete=models.PROTECT, null=True)
     action = models.CharField(max_length=255)
     created_at = models.DateTimeField(auto_now_add=True)
+    prev_hash = models.CharField(max_length=64,blank=True)
+    hash = models.CharField(max_length=64,blank=True)
+    def compute_hash(self):
+        text = "|".join([
+            self.prev_hash,
+            self.actor_name,
+            str(self.organization_id),
+            self.action,
+            self.created_at.isoformat(),
+        ])
+        return hashlib.sha256(text.encode()).hexdigest()
+        
+
 
     def __str__(self):
         return f"{self.actor_name}: {self.action}"

@@ -5,6 +5,7 @@ from django.contrib.auth.models import User
 from django.db import IntegrityError
 from django.db.models import ProtectedError
 from django.core.exceptions import ValidationError
+from .audit import record, verify_chain
 
 class HelloPageTests(TestCase):
     def setUp(self):
@@ -134,3 +135,30 @@ class MembershipTests(TestCase):
     def test_one_login_cannot_join_two_organizations(self):
         with self.assertRaises(IntegrityError):
             Membership.objects.create(user=self.dana, organization=self.sensei)
+
+
+class AuditChainTests(TestCase):
+    def setUp(self):
+        self.dana = User.objects.create_user(username="dana", password="test12345")
+        record(self.dana, "created samson")
+        record(self.dana, "added alice")
+        record(self.dana, "revoked Gmail access")
+
+    def test_untouched_log_passes(self):
+        self.assertTrue(verify_chain())
+
+    def test_entries_are_linked(self):
+        first, second, third = AuditLog.objects.order_by("id")
+        self.assertEqual(first.prev_hash, "")
+        self.assertEqual(second.prev_hash, first.hash)
+        self.assertEqual(third.prev_hash, second.hash)
+
+    def test_edited_entry_is_detected(self):
+        first = AuditLog.objects.order_by("id").first()
+        AuditLog.objects.filter(id=first.id).update(action="did nothing")
+        self.assertFalse(verify_chain())
+
+    def test_deleted_entry_is_detected(self):
+        middle = AuditLog.objects.order_by("id")[1]
+        middle.delete()
+        self.assertFalse(verify_chain())
