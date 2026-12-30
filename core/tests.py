@@ -373,3 +373,134 @@ class ScanRemovalCommandTests(TestCase):
         self.assertContains(response, "access removed (was high)")
         self.assertNotContains(response, "Remove on GitHub ↗")
         self.assertNotContains(response, "needs review")
+
+
+from core import google as gscan
+from django.core.management.base import CommandError
+from pathlib import Path
+
+G = "https://www.googleapis.com/auth/"
+FAKE_FILE = str(Path(__file__).resolve().parent.parent / "demo" / "google_fake.json")
+
+
+class GoogleRiskTests(TestCase):
+    def test_reading_all_email_is_high(self):
+        self.assertEqual(risk_level([G + "gmail.readonly", "openid"]), "high")
+
+    def test_admin_scopes_are_high(self):
+        self.assertEqual(risk_level([G + "admin.directory.user"]), "high")
+
+    def test_calendar_is_medium(self):
+        self.assertEqual(risk_level([G + "calendar"]), "medium")
+
+    def test_login_only_is_low(self):
+        self.assertEqual(risk_level(["openid", "email", G + "userinfo.profile"]), "low")
+
+    def test_unknown_google_scope_is_not_low(self):
+        self.assertEqual(risk_level([G + "brand.new.scope"]), "medium")
+
+
+class GoogleFetchTests(TestCase):
+    @patch("core.google.requests.get")
+    def test_fetch_users_follows_every_page(self, fake_get):
+        page1 = {"users": [{"primaryEmail": "a@x.test"}], "nextPageToken": "p2"}
+        page2 = {"users": [{"primaryEmail": "b@x.test"}]}
+        fake_get.return_value.json.side_effect = [page1, page2]
+        users = gscan.fetch_users("fake-token")
+        self.assertEqual([u["primaryEmail"] for u in users], ["a@x.test", "b@x.test"])
+        first, second = fake_get.call_args_list
+        self.assertEqual(first.kwargs["headers"], {"Authorization": "Bearer fake-token"})
+        self.assertEqual(first.kwargs["timeout"], 10)
+        self.assertEqual(second.kwargs["params"]["pageToken"], "p2")
+
+    @patch("core.google.requests.get")
+    def test_fetch_tokens_uses_user_url_and_checks_errors(self, fake_get):
+        fake_get.return_value.json.return_value = {}
+        self.assertEqual(gscan.fetch_tokens("a@x.test", "fake-token"), [])
+        self.assertIn("/users/a@x.test/tokens", fake_get.call_args.args[0])
+        fake_get.return_value.raise_for_status.assert_called_once()
+
+
+class GoogleSaveTests(TestCase):
+    def setUp(self):
+        self.samson = Organization.objects.create(name="samson")
+        self.sensei = Organization.objects.create(name="sensei")
+
+    def test_users_become_employees_matched_case_insensitively(self):
+        existing = Employee.objects.create(organization=self.samson, name="old", email="Alice@X.test")
+        gscan.save_users(self.samson, [
+            {"primaryEmail": "alice@x.test", "name": {"fullName": "Alice Rao"}, "suspended": True},
+            {"primaryEmail": "", "name": {"fullName": "No Email"}},
+        ])
+        self.assertEqual(Employee.objects.filter(organization=self.samson).count(), 1)
+        existing.refresh_from_db()
+        self.assertEqual(existing.name, "Alice Rao")
+        self.assertFalse(existing.is_active)
+
+    def test_same_email_in_other_company_is_a_different_employee(self):
+        Employee.objects.create(organization=self.sensei, name="alice", email="alice@x.test")
+        gscan.save_users(self.samson, [{"primaryEmail": "alice@x.test", "name": {"fullName": "Alice"}}])
+        self.assertEqual(Employee.objects.filter(email__iexact="alice@x.test").count(), 2)
+
+    def test_tokens_saved_per_person_without_duplicates(self):
+        alice = Employee.objects.create(organization=self.samson, name="alice", email="alice@x.test")
+        bob = Employee.objects.create(organization=self.samson, name="bob", email="bob@x.test")
+        grant = {"clientId": "c1", "displayText": "AI Mail", "scopes": [G + "gmail.readonly", "openid"]}
+        gscan.save_tokens(self.samson, alice, [grant])
+        gscan.save_tokens(self.samson, bob, [grant])
+        gscan.save_tokens(self.samson, alice, [grant])
+        apps = ConnectedApp.objects.filter(provider="google", external_id="c1")
+        self.assertEqual(apps.count(), 2)
+        self.assertEqual({a.owner for a in apps}, {alice, bob})
+        self.assertEqual(AccessGrant.objects.filter(app__owner=alice).count(), 2)
+
+    def test_owner_from_another_company_is_rejected(self):
+        outsider = Employee.objects.create(organization=self.sensei, name="eve", email="eve@x.test")
+        with self.assertRaises(ValidationError):
+            gscan.save_tokens(self.samson, outsider, [{"clientId": "c1", "displayText": "X", "scopes": []}])
+        self.assertFalse(ConnectedApp.objects.filter(owner=outsider).exists())
+
+    def test_missing_grant_is_marked_removed_but_github_untouched(self):
+        alice = Employee.objects.create(organization=self.samson, name="alice", email="alice@x.test")
+        github_app = ConnectedApp.objects.create(organization=self.samson, name="renovate", provider="github")
+        users = [{"primaryEmail": "alice@x.test", "name": {"fullName": "alice"}}]
+        gscan.scan(self.samson, users, lambda email: [{"clientId": "c1", "displayText": "AI Mail", "scopes": []}])
+        people, apps, removed = gscan.scan(self.samson, users, lambda email: [])
+        self.assertEqual(removed, ["AI Mail (alice@x.test)"])
+        github_app.refresh_from_db()
+        self.assertIsNone(github_app.removed_at)
+
+
+class ScanGoogleCommandTests(TestCase):
+    def setUp(self):
+        self.samson = Organization.objects.create(name="samson")
+        User.objects.create_user(username="sanon", password="whdj12345")
+
+    def test_fake_data_scan_saves_and_logs(self):
+        call_command("scan_google", "samson", "sanon", "--fake-data", FAKE_FILE)
+        self.assertEqual(Employee.objects.filter(organization=self.samson).count(), 3)
+        self.assertEqual(ConnectedApp.objects.filter(provider="google").count(), 5)
+        carol = Employee.objects.get(email="carol@acme-demo.test")
+        self.assertFalse(carol.is_active)
+        self.assertTrue(ConnectedApp.objects.filter(owner=carol).exists())
+        entry = AuditLog.objects.order_by("id").last()
+        self.assertIn("scanned Google (fake data)", entry.action)
+        self.assertTrue(verify_chain())
+
+    def test_without_fake_data_it_refuses_clearly(self):
+        with self.assertRaises(CommandError):
+            call_command("scan_google", "samson", "sanon")
+
+    def test_unknown_organization_gives_clear_error(self):
+        with self.assertRaises(CommandError):
+            call_command("scan_google", "nope", "sanon", "--fake-data", FAKE_FILE)
+
+    def test_page_flags_suspended_owner_with_access(self):
+        member = User.objects.create_user(username="brad", password="whdj12345")
+        Membership.objects.create(user=member, organization=self.samson)
+        call_command("scan_google", "samson", "sanon", "--fake-data", FAKE_FILE)
+        self.client.force_login(member)
+        response = self.client.get(reverse("apps_list"))
+        self.assertContains(response, "File Sync Pro")
+        self.assertContains(response, "account suspended, app still has access", count=1)
+        self.assertContains(response, "Risk: high")

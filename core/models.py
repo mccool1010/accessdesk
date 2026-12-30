@@ -36,6 +36,7 @@ class ConnectedApp(models.Model):
     name = models.CharField(max_length=200)
     provider = models.CharField(max_length=20, choices=Provider.choices) 
     installation_id = models.PositiveBigIntegerField(null=True, blank=True)
+    external_id = models.CharField(max_length=255, blank=True)
     connected_at = models.DateTimeField(auto_now_add=True)
     removed_at = models.DateTimeField(null=True, blank=True)
     

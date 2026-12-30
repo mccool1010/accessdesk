@@ -1,0 +1,26 @@
+{
+  "_note": "FAKE demo data in the same shape as the Google Directory API (users.list + tokens.list). No real people or company.",
+  "users": [
+    {"primaryEmail": "alice@acme-demo.test", "name": {"fullName": "Alice Rao"}, "suspended": false},
+    {"primaryEmail": "bob@acme-demo.test", "name": {"fullName": "Bob Menon"}, "suspended": false},
+    {"primaryEmail": "carol@acme-demo.test", "name": {"fullName": "Carol Iyer"}, "suspended": true}
+  ],
+  "tokens": {
+    "alice@acme-demo.test": [
+      {"clientId": "1001-ai-mail-helper.apps.googleusercontent.com", "displayText": "AI Mail Helper",
+       "scopes": ["https://www.googleapis.com/auth/gmail.readonly", "openid", "email"]},
+      {"clientId": "1002-meeting-scheduler.apps.googleusercontent.com", "displayText": "Meeting Scheduler",
+       "scopes": ["https://www.googleapis.com/auth/calendar", "https://www.googleapis.com/auth/userinfo.email"]}
+    ],
+    "bob@acme-demo.test": [
+      {"clientId": "1003-notes-app.apps.googleusercontent.com", "displayText": "Notes App",
+       "scopes": ["https://www.googleapis.com/auth/drive.file", "https://www.googleapis.com/auth/userinfo.profile"]},
+      {"clientId": "1001-ai-mail-helper.apps.googleusercontent.com", "displayText": "AI Mail Helper",
+       "scopes": ["https://www.googleapis.com/auth/gmail.readonly", "openid", "email"]}
+    ],
+    "carol@acme-demo.test": [
+      {"clientId": "1004-file-sync.apps.googleusercontent.com", "displayText": "File Sync Pro",
+       "scopes": ["https://www.googleapis.com/auth/drive"]}
+    ]
+  }
+}

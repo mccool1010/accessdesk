@@ -13,7 +13,10 @@
             <p>
                 Owner:
                 {% if row.app.owner %}
-                    {{ row.app.owner.name }}
+                    {{ row.app.owner.name }} ({{ row.app.owner.email }})
+                    {% if not row.app.owner.is_active and not row.app.removed_at %}
+                        — ⚠️ account suspended, app still has access
+                    {% endif %}
                 {% elif row.app.removed_at %}
                     none
                 {% else %}
