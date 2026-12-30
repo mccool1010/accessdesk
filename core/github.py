@@ -1,5 +1,8 @@
 import requests
 from .models import ConnectedApp , AccessGrant
+from django.utils import timezone
+
+
 
 def fetch_installations(org, token):
     response = requests.get(
@@ -17,7 +20,8 @@ def save_installations(organization , installations):
             name=install["app_slug"],
         )
         app.installation_id = install["id"]
-        app.save(update_fields=["installation_id"])
+        app.removed_at = None
+        app.save(update_fields=["installation_id","removed_at"])
         for permission, level in install["permissions"].items():
             AccessGrant.objects.get_or_create(app=app, scope=f"{permission}:{level}")
     return len(installations)
@@ -25,3 +29,14 @@ def installation_settings_url(github_org, installation_id):
     if installation_id is None:
         return None
     return f"https://github.com/organizations/{github_org}/settings/installations/{installation_id}"
+
+def mark_removed(organization, installations):
+    current = {install["app_slug"] for install in installations }
+    gone = ConnectedApp.objects.filter(
+        organization=organization,
+        provider=ConnectedApp.Provider.GITHUB,
+        removed_at__isnull=True,
+    ).exclude(name__in=current)
+    names = [app.name for app in gone]
+    gone.update(removed_at=timezone.now())
+    return names

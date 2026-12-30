@@ -37,6 +37,7 @@ class ConnectedApp(models.Model):
     provider = models.CharField(max_length=20, choices=Provider.choices) 
     installation_id = models.PositiveBigIntegerField(null=True, blank=True)
     connected_at = models.DateTimeField(auto_now_add=True)
+    removed_at = models.DateTimeField(null=True, blank=True)
     
 
     def clean(self):

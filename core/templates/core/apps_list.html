@@ -14,12 +14,20 @@
                 Owner:
                 {% if row.app.owner %}
                     {{ row.app.owner.name }}
+                {% elif row.app.removed_at %}
+                    none
                 {% else %}
                     ⚠️ No owner — needs review
                 {% endif %}
             </p>
-            <p>Risk: {{ row.risk }}</p>
-            {% if row.manage_url %}
+            {% if row.app.removed_at %}
+                <p>Risk: none — access removed (was {{ row.risk }})</p>
+            {% else %}
+                <p>Risk: {{ row.risk }}</p>
+            {% endif %}
+            {% if row.app.removed_at %}
+                <p>✅ Removed on GitHub — noticed on {{ row.app.removed_at|date:"j M Y, H:i" }}</p>
+            {% elif row.manage_url %}
                 <p><a href="{{ row.manage_url }}" target="_blank" rel="noopener noreferrer">Remove on GitHub ↗</a></p>
             {% endif %}
             <p>Permissions:</p>

@@ -7,7 +7,7 @@ from django.db.models import ProtectedError
 from django.core.exceptions import ValidationError
 from .audit import record, verify_chain
 from unittest.mock import patch
-from .github import fetch_installations, save_installations, installation_settings_url
+from .github import fetch_installations, save_installations, installation_settings_url, mark_removed
 from .risk import risk_level
 from django.core.management import call_command
 
@@ -310,3 +310,66 @@ class RemoveLinkTests(TestCase):
         self.assertContains(response, 'href="https://github.com/organizations/my-org/settings/installations/42"')
         self.assertContains(response, 'rel="noopener noreferrer"')
         self.assertContains(response, "Remove on GitHub", count=1)
+
+
+class MarkRemovedTests(TestCase):
+    def setUp(self):
+        self.samson = Organization.objects.create(name="samson")
+        self.sensei = Organization.objects.create(name="sensei")
+        self.renovate = ConnectedApp.objects.create(organization=self.samson, name="renovate", provider="github")
+        self.mend = ConnectedApp.objects.create(organization=self.samson, name="mend", provider="github")
+
+    def test_app_missing_from_github_is_marked_removed(self):
+        names = mark_removed(self.samson, [{"id": 1, "app_slug": "mend", "permissions": {}}])
+        self.assertEqual(names, ["renovate"])
+        self.renovate.refresh_from_db()
+        self.mend.refresh_from_db()
+        self.assertIsNotNone(self.renovate.removed_at)
+        self.assertIsNone(self.mend.removed_at)
+
+    def test_other_company_and_google_apps_are_untouched(self):
+        other = ConnectedApp.objects.create(organization=self.sensei, name="sensei-app", provider="github")
+        google = ConnectedApp.objects.create(organization=self.samson, name="Notion", provider="google")
+        mark_removed(self.samson, [])
+        other.refresh_from_db()
+        google.refresh_from_db()
+        self.assertIsNone(other.removed_at)
+        self.assertIsNone(google.removed_at)
+
+    def test_already_removed_app_is_not_reported_again(self):
+        mark_removed(self.samson, [])
+        self.assertEqual(mark_removed(self.samson, []), [])
+
+    def test_reinstalled_app_is_no_longer_removed(self):
+        mark_removed(self.samson, [])
+        save_installations(self.samson, [{"id": 7, "app_slug": "renovate", "permissions": {}}])
+        self.renovate.refresh_from_db()
+        self.assertIsNone(self.renovate.removed_at)
+
+
+class ScanRemovalCommandTests(TestCase):
+    @patch.dict("os.environ", {"GITHUB_TOKEN": "fake-token", "GITHUB_ORG": "fake-org"})
+    @patch("core.management.commands.scan_github.fetch_installations")
+    def test_scan_logs_each_removed_app(self, fake_fetch):
+        samson = Organization.objects.create(name="samson")
+        User.objects.create_user(username="sanon", password="whdj12345")
+        ConnectedApp.objects.create(organization=samson, name="renovate", provider="github")
+        fake_fetch.return_value = []
+        call_command("scan_github", "samson", "sanon")
+        actions = list(AuditLog.objects.order_by("id").values_list("action", flat=True))
+        self.assertIn("GitHub app removed: renovate", actions)
+        self.assertTrue(verify_chain())
+
+    def test_page_shows_removed_without_link(self):
+        samson = Organization.objects.create(name="samson")
+        member = User.objects.create_user(username="brad", password="whdj12345")
+        Membership.objects.create(user=member, organization=samson)
+        app = ConnectedApp.objects.create(organization=samson, name="renovate", provider="github", installation_id=42)
+        AccessGrant.objects.create(app=app, scope="contents:write")
+        mark_removed(samson, [])
+        self.client.force_login(member)
+        response = self.client.get(reverse("apps_list"))
+        self.assertContains(response, "Removed on GitHub")
+        self.assertContains(response, "access removed (was high)")
+        self.assertNotContains(response, "Remove on GitHub ↗")
+        self.assertNotContains(response, "needs review")
