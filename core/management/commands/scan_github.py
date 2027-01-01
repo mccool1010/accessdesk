@@ -1,5 +1,7 @@
 import os
-from django.core.management.base import BaseCommand
+
+import requests
+from django.core.management.base import BaseCommand, CommandError
 from core.models import Organization
 from django.contrib.auth.models import User
 from core.github import fetch_installations, save_installations, mark_removed
@@ -16,11 +18,21 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         organization_name = options["organization"]
         username = options["username"]
-        organization = Organization.objects.get(name=organization_name)
-        user = User.objects.get(username=username)
-        token = os.environ["GITHUB_TOKEN"]
-        github_org = os.environ["GITHUB_ORG"]
-        installations = fetch_installations(github_org, token)
+        try:
+            organization = Organization.objects.get(name=organization_name)
+            user = User.objects.get(username=username)
+        except (Organization.DoesNotExist, User.DoesNotExist) as error:
+            raise CommandError(f"Not found: {error}")
+        token = os.environ.get("GITHUB_TOKEN")
+        github_org = os.environ.get("GITHUB_ORG")
+        if not token or not github_org:
+            raise CommandError("Set GITHUB_TOKEN and GITHUB_ORG in .env first.")
+        try:
+            installations = fetch_installations(github_org, token)
+        except requests.HTTPError as error:
+            raise CommandError(f"GitHub refused the request ({error.response.status_code}). Check the token and GITHUB_ORG.")
+        except requests.RequestException:
+            raise CommandError("Could not reach GitHub. Check your internet connection and try again.")
         count = save_installations(organization, installations)
         removed = mark_removed(organization, installations)
         for name in removed:

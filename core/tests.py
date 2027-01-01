@@ -11,6 +11,7 @@ from .github import fetch_installations, save_installations, installation_settin
 from .risk import risk_level
 from django.core.management import call_command
 from io import StringIO
+import requests
 
 
 class HelloPageTests(TestCase):
@@ -635,3 +636,64 @@ class VerifyAuditCommandTests(TestCase):
         AuditLog.objects.filter(action="first").update(action="edited")
         with self.assertRaises(CommandError):
             call_command("verify_audit")
+
+
+class ScanGitHubErrorTests(TestCase):
+    def setUp(self):
+        Organization.objects.create(name="samson")
+        User.objects.create_user(username="sanon", password=STRONG)
+
+    def test_unknown_organization_gives_clear_error(self):
+        with self.assertRaises(CommandError):
+            call_command("scan_github", "nope", "sanon")
+
+    @patch.dict("os.environ", {"GITHUB_TOKEN": "", "GITHUB_ORG": ""})
+    def test_missing_settings_give_clear_error(self):
+        with self.assertRaisesMessage(CommandError, "Set GITHUB_TOKEN and GITHUB_ORG"):
+            call_command("scan_github", "samson", "sanon")
+
+    @patch.dict("os.environ", {"GITHUB_TOKEN": "secret-token-value", "GITHUB_ORG": "fake-org"})
+    @patch("core.github.requests.get")
+    def test_rejected_token_gives_clear_error_without_the_token(self, fake_get):
+        response = fake_get.return_value
+        response.status_code = 401
+        response.raise_for_status.side_effect = requests.HTTPError(response=response)
+        with self.assertRaises(CommandError) as caught:
+            call_command("scan_github", "samson", "sanon")
+        self.assertIn("401", str(caught.exception))
+        self.assertNotIn("secret-token-value", str(caught.exception))
+
+    @patch.dict("os.environ", {"GITHUB_TOKEN": "t", "GITHUB_ORG": "fake-org"})
+    @patch("core.github.requests.get", side_effect=requests.ConnectionError())
+    def test_github_unreachable_gives_clear_error(self, fake_get):
+        with self.assertRaisesMessage(CommandError, "Could not reach GitHub"):
+            call_command("scan_github", "samson", "sanon")
+
+
+class ConnectedAppUniqueRuleTests(TestCase):
+    def setUp(self):
+        self.samson = Organization.objects.create(name="samson")
+        self.sensei = Organization.objects.create(name="sensei")
+
+    def test_same_github_app_twice_in_one_company_is_blocked(self):
+        ConnectedApp.objects.create(organization=self.samson, name="renovate", provider="github")
+        with self.assertRaises(IntegrityError):
+            ConnectedApp.objects.create(organization=self.samson, name="renovate", provider="github")
+
+    def test_same_github_app_in_two_companies_is_fine(self):
+        ConnectedApp.objects.create(organization=self.samson, name="renovate", provider="github")
+        ConnectedApp.objects.create(organization=self.sensei, name="renovate", provider="github")
+        self.assertEqual(ConnectedApp.objects.count(), 2)
+
+    def test_same_google_app_for_two_people_is_fine_but_not_twice_for_one(self):
+        alice = Employee.objects.create(organization=self.samson, name="alice", email="alice@x.test")
+        bob = Employee.objects.create(organization=self.samson, name="bob", email="bob@x.test")
+        ConnectedApp.objects.create(organization=self.samson, owner=alice, name="AI Mail", provider="google", external_id="c1")
+        ConnectedApp.objects.create(organization=self.samson, owner=bob, name="AI Mail", provider="google", external_id="c1")
+        with self.assertRaises(IntegrityError):
+            ConnectedApp.objects.create(organization=self.samson, owner=alice, name="AI Mail", provider="google", external_id="c1")
+
+    def test_full_clean_reports_duplicate_before_saving(self):
+        ConnectedApp.objects.create(organization=self.samson, name="renovate", provider="github")
+        with self.assertRaises(ValidationError):
+            ConnectedApp(organization=self.samson, name="renovate", provider="github").full_clean()

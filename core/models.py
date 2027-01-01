@@ -54,6 +54,20 @@ class ConnectedApp(models.Model):
     connected_at = models.DateTimeField(auto_now_add=True)
     removed_at = models.DateTimeField(null=True, blank=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "name"],
+                condition=models.Q(provider="github"),
+                name="unique_github_app_per_organization",
+            ),
+            models.UniqueConstraint(
+                fields=["organization", "owner", "external_id"],
+                condition=models.Q(provider="google"),
+                name="unique_google_grant_per_person",
+            ),
+        ]
+
     def clean(self):
         if self.organization_id and self.owner_id:
             if self.owner.organization_id != self.organization_id:

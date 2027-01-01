@@ -14,14 +14,21 @@ def fetch_installations(org, token):
     return response.json()["installations"]
 def save_installations(organization , installations):
     for install in installations:
-        app, created = ConnectedApp.objects.get_or_create(
+        app = ConnectedApp.objects.filter(
             organization=organization,
             provider=ConnectedApp.Provider.GITHUB,
             name=install["app_slug"],
-        )
+        ).first()
+        if app is None:
+            app = ConnectedApp(
+                organization=organization,
+                provider=ConnectedApp.Provider.GITHUB,
+                name=install["app_slug"],
+            )
         app.installation_id = install["id"]
         app.removed_at = None
-        app.save(update_fields=["installation_id","removed_at"])
+        app.full_clean()
+        app.save()
         for permission, level in install["permissions"].items():
             AccessGrant.objects.get_or_create(app=app, scope=f"{permission}:{level}")
     return len(installations)
