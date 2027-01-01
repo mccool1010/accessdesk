@@ -14,7 +14,7 @@ packaging==26.4
 platformdirs==4.15.1
 pre_commit==4.7.0
 python-discovery==1.9.14
-python-dotenv==1.2.4
+python-dotenv==1.2.5
 PyYAML==6.0.5
 requests==2.34.2
 sqlparse==0.6.1
