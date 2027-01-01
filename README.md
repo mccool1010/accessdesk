@@ -48,6 +48,16 @@ Planned:
 - Multi-factor authentication and login rate limiting
 - An external penetration test before the first release
 
+## Known limitations
+
+- The Google Workspace connector has only been tested with sample data.
+- GitHub apps can't be removed from AccessDesk directly; it links to GitHub's settings page and the next scan confirms the removal.
+- One GitHub organization per installation (set in `.env`).
+- Adding people after setup is done in the Django admin site.
+- No multi-factor authentication yet.
+- SQLite is fine for one small team; use PostgreSQL for bigger installs.
+- Times are shown in UTC.
+
 ## Running locally
 
 You need [Docker](https://docs.docker.com/get-docker/) installed.

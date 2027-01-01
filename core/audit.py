@@ -1,19 +1,24 @@
-from .models import AuditLog
+from django.db import transaction
+
+from .models import AuditChainHead, AuditLog
+
 
 def record(user, action, organization=None):
-    last = AuditLog.objects.order_by("id").last()
-    prev = last.hash if last else ""
-    
-    entry = AuditLog.objects.create(
-        actor=user,
-        actor_name=user.username,
-        organization=organization,
-        action=action,
-        prev_hash = prev,
+    with transaction.atomic():
+        head, _ = AuditChainHead.objects.select_for_update().get_or_create(pk=1)
+        entry = AuditLog.objects.create(
+            actor=user,
+            actor_name=user.username,
+            organization=organization,
+            action=action,
+            prev_hash=head.last_hash,
+        )
+        entry.hash = entry.compute_hash()
+        entry.save(update_fields=["hash"])
+        head.last_hash = entry.hash
+        head.save(update_fields=["last_hash"])
 
-    )
-    entry.hash = entry.compute_hash()
-    entry.save(update_fields=["hash"])
+
 def verify_chain():
     prev = ""
     for entry in AuditLog.objects.order_by("id"):
@@ -22,4 +27,5 @@ def verify_chain():
         if entry.hash != entry.compute_hash():
             return False
         prev = entry.hash
-    return True
+    head = AuditChainHead.objects.filter(pk=1).first()
+    return head is not None and head.last_hash == prev

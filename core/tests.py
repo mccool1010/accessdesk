@@ -1,6 +1,6 @@
 from django.test import TestCase, TransactionTestCase, Client
 from django.urls import reverse
-from .models import Organization , Employee , ConnectedApp , AccessGrant , Membership , AuditLog
+from .models import Organization, Employee, ConnectedApp, AccessGrant, Membership, AuditLog, AuditChainHead
 from django.contrib.auth.models import User
 from django.db import IntegrityError
 from django.db.models import ProtectedError
@@ -10,6 +10,7 @@ from unittest.mock import patch
 from .github import fetch_installations, save_installations, installation_settings_url, mark_removed
 from .risk import risk_level
 from django.core.management import call_command
+from io import StringIO
 
 
 class HelloPageTests(TestCase):
@@ -180,6 +181,21 @@ class AuditChainTests(TestCase):
         middle = AuditLog.objects.order_by("id")[1]
         middle.delete()
         self.assertFalse(verify_chain())
+
+    def test_deleting_the_newest_entry_is_detected(self):
+        AuditLog.objects.order_by("id").last().delete()
+        self.assertFalse(verify_chain())
+
+    def test_head_always_points_to_newest_entry(self):
+        newest = AuditLog.objects.order_by("id").last()
+        self.assertEqual(AuditChainHead.objects.get(pk=1).last_hash, newest.hash)
+        self.assertEqual(AuditChainHead.objects.count(), 1)
+
+    def test_record_recreates_missing_head(self):
+        AuditChainHead.objects.all().delete()
+        AuditLog.objects.all().delete()
+        record(self.dana, "fresh start")
+        self.assertTrue(verify_chain())
 
 
 class GitHubFetchTests(TestCase):
@@ -574,3 +590,48 @@ class SetupAllOrNothingTests(TransactionTestCase):
         self.assertFalse(Organization.objects.filter(name="Acme").exists())
         self.assertEqual(Membership.objects.count(), 0)
         self.assertEqual(AuditLog.objects.count(), 0)
+
+
+class AdminSiteAuditTests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(username="boss", password=STRONG)
+        self.samson = Organization.objects.create(name="samson")
+        self.worker = User.objects.create_user(username="worker", password=STRONG)
+        self.membership = Membership.objects.create(user=self.worker, organization=self.samson)
+        self.client.force_login(self.superuser)
+
+    def test_role_change_in_admin_site_is_logged(self):
+        url = reverse("admin:core_membership_change", args=[self.membership.id])
+        self.client.post(url, {"user": self.worker.id, "organization": self.samson.id, "role": "admin"})
+        self.membership.refresh_from_db()
+        self.assertEqual(self.membership.role, "admin")
+        entry = AuditLog.objects.order_by("id").last()
+        self.assertEqual(entry.actor_name, "boss")
+        self.assertIn("admin site changed membership 'worker - samson'", entry.action)
+        self.assertTrue(verify_chain())
+
+    def test_adding_and_deleting_in_admin_site_are_logged(self):
+        self.client.post(reverse("admin:core_organization_add"), {"name": "newco"})
+        newco = Organization.objects.get(name="newco")
+        self.client.post(reverse("admin:core_organization_delete", args=[newco.id]), {"post": "yes"})
+        actions = list(AuditLog.objects.order_by("id").values_list("action", flat=True))
+        self.assertIn("admin site added organization 'newco' Added.", actions)
+        self.assertIn("admin site deleted organization 'newco'", actions)
+        self.assertTrue(verify_chain())
+
+
+class VerifyAuditCommandTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="sanon", password=STRONG)
+        record(self.user, "first")
+        record(self.user, "second")
+
+    def test_intact_log_passes(self):
+        out = StringIO()
+        call_command("verify_audit", stdout=out)
+        self.assertIn("Audit log OK: 2 entries", out.getvalue())
+
+    def test_tampered_log_fails(self):
+        AuditLog.objects.filter(action="first").update(action="edited")
+        with self.assertRaises(CommandError):
+            call_command("verify_audit")

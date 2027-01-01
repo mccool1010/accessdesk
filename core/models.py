@@ -114,3 +114,10 @@ class AuditLog(models.Model):
 
     def __str__(self):
         return f"{self.actor_name}: {self.action}"
+
+
+class AuditChainHead(models.Model):
+    last_hash = models.CharField(max_length=64, blank=True)
+
+    def __str__(self):
+        return self.last_hash or "(empty log)"
