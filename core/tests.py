@@ -1,4 +1,4 @@
-from django.test import TestCase , Client
+from django.test import TestCase, TransactionTestCase, Client
 from django.urls import reverse
 from .models import Organization , Employee , ConnectedApp , AccessGrant , Membership , AuditLog
 from django.contrib.auth.models import User
@@ -519,3 +519,58 @@ class ScanGoogleCommandTests(TestCase):
         self.assertContains(response, "File Sync Pro")
         self.assertContains(response, "account suspended, app still has access", count=1)
         self.assertContains(response, "Risk: high")
+
+
+STRONG = "vK9#rT2!mQ7pLx"
+
+
+class SetupCommandTests(TestCase):
+    def run_setup(self, *passwords, organization="Acme", username="hari"):
+        with patch("core.management.commands.setup_accessdesk.getpass", side_effect=list(passwords)):
+            call_command("setup_accessdesk", organization, username, f"{username}@acme.test")
+
+    def test_fresh_install_creates_company_admin_and_membership(self):
+        self.run_setup(STRONG, STRONG)
+        user = User.objects.get(username="hari")
+        self.assertTrue(user.is_superuser)
+        membership = Membership.objects.get(user=user)
+        self.assertEqual(membership.organization.name, "Acme")
+        self.assertEqual(membership.role, Membership.Role.ADMIN)
+        entry = AuditLog.objects.get()
+        self.assertEqual(entry.action, "set up AccessDesk for Acme")
+        self.assertTrue(verify_chain())
+
+    def test_admin_can_log_in_and_sees_their_company(self):
+        self.run_setup(STRONG, STRONG)
+        self.assertTrue(self.client.login(username="hari", password=STRONG))
+        response = self.client.get(reverse("hello"))
+        self.assertContains(response, "Acme")
+
+    def test_second_run_is_refused(self):
+        self.run_setup(STRONG, STRONG)
+        with self.assertRaises(CommandError):
+            self.run_setup(STRONG, STRONG, organization="Evil", username="attacker")
+        self.assertFalse(User.objects.filter(username="attacker").exists())
+        self.assertFalse(Organization.objects.filter(name="Evil").exists())
+
+    def test_passwords_that_dont_match_create_nothing(self):
+        with self.assertRaises(CommandError):
+            self.run_setup(STRONG, STRONG + "x")
+        self.assertEqual(User.objects.count(), 0)
+        self.assertEqual(Organization.objects.count(), 0)
+
+    def test_weak_password_is_rejected(self):
+        with self.assertRaises(CommandError):
+            self.run_setup("password", "password")
+        self.assertEqual(User.objects.count(), 0)
+
+
+class SetupAllOrNothingTests(TransactionTestCase):
+    def test_failure_halfway_saves_nothing(self):
+        User.objects.create_user(username="hari", password=STRONG)
+        with patch("core.management.commands.setup_accessdesk.getpass", side_effect=[STRONG, STRONG]):
+            with self.assertRaises(IntegrityError):
+                call_command("setup_accessdesk", "Acme", "hari", "hari@acme.test")
+        self.assertFalse(Organization.objects.filter(name="Acme").exists())
+        self.assertEqual(Membership.objects.count(), 0)
+        self.assertEqual(AuditLog.objects.count(), 0)

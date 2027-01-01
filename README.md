@@ -69,11 +69,12 @@ You need [Docker](https://docs.docker.com/get-docker/) installed.
    ```
    docker compose up --build
    ```
-4. In a second terminal, create the database tables and an admin account:
+4. In a second terminal, create the database tables, then run the one-time setup. It creates your company and the first admin account, and asks for a password:
    ```
    docker compose exec web python manage.py migrate
-   docker compose exec web python manage.py createsuperuser
+   docker compose exec web python manage.py setup_accessdesk "Your Company" yourname you@yourcompany.com
    ```
+   Setup only runs once. Add more people later from the admin site.
 5. Open http://localhost:8000/hello/ in your browser. The admin site is at http://localhost:8000/admin/.
 
 ## Running in production
@@ -93,7 +94,7 @@ The production setup uses gunicorn, a read-only container, and keeps the databas
    ```
    docker compose -f docker-compose.prod.yml up -d --build
    docker compose -f docker-compose.prod.yml exec web python manage.py migrate
-   docker compose -f docker-compose.prod.yml exec web python manage.py createsuperuser
+   docker compose -f docker-compose.prod.yml exec web python manage.py setup_accessdesk "Your Company" yourname you@yourcompany.com
    ```
 
 ## Scanning
