@@ -11,6 +11,7 @@ from .github import fetch_installations, save_installations, installation_settin
 from .risk import risk_level
 from django.core.management import call_command
 
+
 class HelloPageTests(TestCase):
     def setUp(self):
         self.member = User.objects.create_user(username="sanon", password="whdj12345")
@@ -27,11 +28,11 @@ class HelloPageTests(TestCase):
         self.assertNotContains(response, "samson")
 
 
-class AddOrganizationTest(TestCase):
+class AddOrganizationTests(TestCase):
     def setUp(self):
         member = User.objects.create_superuser(username="sanon", password="whdj12345")
         self.client.force_login(member)
-        
+
     def test_valid_organization(self):
         response = self.client.post(reverse( "add_organization"),{"name":"sanon"})
         self.assertEqual(Organization.objects.count(),1)
@@ -39,13 +40,19 @@ class AddOrganizationTest(TestCase):
         self.assertEqual(AuditLog.objects.count(), 1)
         self.assertEqual(AuditLog.objects.first().action, "created organization sanon")
         self.assertEqual(AuditLog.objects.first().actor_name, "sanon")
-    
+
     def test_duplicate_name_is_rejected(self):
-        Organization.objects.create(name="sanon")                             
+        Organization.objects.create(name="sanon")
         response = self.client.post(reverse("add_organization"), {"name": "sanon"})
-        self.assertEqual(Organization.objects.count(), 1)                 
-        self.assertEqual(response.status_code, 200)  
-    
+        self.assertEqual(Organization.objects.count(), 1)
+        self.assertEqual(response.status_code, 200)
+
+    def test_same_name_with_different_capitals_is_rejected(self):
+        Organization.objects.create(name="sanon")
+        response = self.client.post(reverse("add_organization"), {"name": "SANON"})
+        self.assertEqual(Organization.objects.count(), 1)
+        self.assertContains(response, "An organization with this name already exists.")
+
     def test_post_without_csrf_token_is_blocked(self):
         strict_client = Client(enforce_csrf_checks=True)
         response = strict_client.post(reverse("add_organization"), {"name": "sanon"})
@@ -65,8 +72,8 @@ class AddOrganizationTest(TestCase):
         self.assertEqual(AuditLog.objects.count(), 0)
 
 
-class AddOrganizationAPITests(TestCase):   
-        
+class OrganizationListAPITests(TestCase):
+
     def test_logged_out_user_is_blocked(self):
         response = self.client.get(reverse("organization_list_api"))
         self.assertEqual(response.status_code, 403)
@@ -83,11 +90,13 @@ class AddOrganizationAPITests(TestCase):
      samson  = Organization.objects.create(name="samson")
      Organization.objects.create(name="sensei")
      dana = User.objects.create_user(username="dana", password="test112334")
-     Membership.objects.create(user=dana, organization=samson)  
+     Membership.objects.create(user=dana, organization=samson)
      self.client.force_login(dana)
      response = self.client.get(reverse("organization_list_api"))
      names = [org["name"] for org in response.json()]
      self.assertEqual(names, ["samson"])
+
+
 class EmployeeTests(TestCase):
     def setUp(self):
         self.organization = Organization.objects.create(name="samson")
@@ -101,6 +110,8 @@ class EmployeeTests(TestCase):
     def test_organization_with_employees_cannot_be_deleted(self):
         with self.assertRaises(ProtectedError):
             self.organization.delete()
+
+
 class ConnectedAppTests(TestCase):
     def setUp(self):
         self.samson = Organization.objects.create(name="samson")
@@ -111,13 +122,14 @@ class ConnectedAppTests(TestCase):
         app = ConnectedApp(organization=self.samson, owner=self.bob, name="Notion AI", provider="google")
         with self.assertRaises(ValidationError):
             app.full_clean()
+
+
 class AccessGrantTests(TestCase):
     def setUp(self):
                 self.samson = Organization.objects.create(name="samson")
                 self.alice = Employee.objects.create(organization=self.samson, name="alice", email="alice@samson.com")
                 self.app = ConnectedApp.objects.create(organization=self.samson, owner=self.alice, name="Notion AI", provider="google")
                 AccessGrant.objects.create(app=self.app, scope="https://www.googleapis.com/auth/gmail.readonly")
-            
 
     def test_same_scope_twice_is_rejected(self):
         with self.assertRaises(IntegrityError):
@@ -126,6 +138,8 @@ class AccessGrantTests(TestCase):
     def test_deleting_app_deletes_its_grants(self):
         self.app.delete()
         self.assertEqual(AccessGrant.objects.count(), 0)
+
+
 class MembershipTests(TestCase):
     def setUp(self):
         self.samson = Organization.objects.create(name="samson")
@@ -211,6 +225,7 @@ class GitHubSaveTests(TestCase):
         save_installations(self.samson, self.installations)
         self.assertEqual(ConnectedApp.objects.count(), 1)
         self.assertEqual(AccessGrant.objects.count(), 2)
+
 
 class RiskLevelTests(TestCase):
     def test_dangerous_write_is_high(self):

@@ -7,3 +7,6 @@ db.sqlite3
 notes/
 ACCESSDESK_PLAN.md
 AccessDesk_CLAUDE.md
+staticfiles/
+.github/
+.impeccable/

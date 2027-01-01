@@ -2,7 +2,7 @@
 
 Open-source, self-hosted access visibility and governance tool for small teams, built in Django.
 
-> **Status:** early development. The foundations are in place; the first connector (Google Workspace / GitHub) is next.
+> **Status:** early development, not ready for production use yet. The GitHub connector works against real GitHub organizations. The Google Workspace connector is built and tested with sample data; a live test is still pending.
 
 ## Why
 
@@ -10,14 +10,21 @@ Employees connect apps and AI tools to their work Google or GitHub accounts ever
 
 AccessDesk gives a small team one place to see every connected app, what it can access, and who owns it, and to remove access quickly when it's no longer needed.
 
-## Planned features
+## Features
 
-- **Scanner:** connect Google Workspace or GitHub and list every connected app and AI tool, with its access explained in plain language
-- **Owners:** every app is linked to the person who connected it
-- **Risk scores:** flag dangerous access, e.g. "this app can read all company email"
-- **One-click offboarding:** remove a departing employee's access
-- **Access reviews:** approve, modify, or revoke access on a schedule
-- **Audit log:** a tamper-evident record of who did what
+Working now:
+- **GitHub scanner:** lists every app installed on a GitHub organization and what it can access
+- **Google Workspace scanner:** lists every person and the apps each one has allowed into their account (sample data for now)
+- **Risk labels:** high, medium or low, e.g. an app that can read all company email is high
+- **Owners:** Google apps are linked to the person who allowed them; GitHub apps without a known owner are flagged for review
+- **Offboarding check:** suspended people whose apps still have access are flagged
+- **Revoke:** GitHub apps link to their GitHub settings page; the next scan confirms the removal
+- **Audit log:** a hash-chained record of scans, removals and admin actions
+
+Planned:
+- One-click revoke for Google apps
+- One-click offboarding for departing employees
+- Access reviews: approve, modify, or revoke access on a schedule
 
 ## Security approach
 
@@ -30,12 +37,16 @@ Already in place:
 - All pages and API endpoints require login by default
 - CSRF protection on all forms
 - The Docker container runs as a non-root user, and secrets are passed in at runtime, not built into the image
+- Each company only sees its own data, with tests that try to break this
+- Only superusers can add organizations
+- The audit log is hash-chained, so edited or deleted entries are detected
+- Security headers: Content Security Policy, no framing, and HTTPS with HSTS and secure cookies in production
+- CI runs the tests, Bandit and pip-audit on every push
 
 Planned:
-- Read-only access to connected services by default
-- Encrypted storage of OAuth tokens
-- Role-based and object-level authorization
-- Multi-factor authentication
+- Encrypted storage of connection tokens
+- Multi-factor authentication and login rate limiting
+- An external penetration test before the first release
 
 ## Running locally
 
@@ -65,6 +76,35 @@ You need [Docker](https://docs.docker.com/get-docker/) installed.
    ```
 5. Open http://localhost:8000/hello/ in your browser. The admin site is at http://localhost:8000/admin/.
 
+## Running in production
+
+The production setup uses gunicorn, a read-only container, and keeps the database in a Docker volume.
+
+1. In `.env`, set at least:
+   ```
+   SECRET_KEY=<long random value>
+   DEBUG=False
+   ALLOWED_HOSTS=accessdesk.yourcompany.com
+   CSRF_TRUSTED_ORIGINS=https://accessdesk.yourcompany.com
+   HTTPS=True
+   ```
+   `HTTPS=True` expects a reverse proxy (for example Caddy or nginx) in front of AccessDesk that handles the certificate and sets `X-Forwarded-Proto`.
+2. Start it and create the database tables:
+   ```
+   docker compose -f docker-compose.prod.yml up -d --build
+   docker compose -f docker-compose.prod.yml exec web python manage.py migrate
+   docker compose -f docker-compose.prod.yml exec web python manage.py createsuperuser
+   ```
+
+## Scanning
+
+```
+python manage.py scan_github <organization> <your username>
+python manage.py scan_google <organization> <your username> --fake-data demo/google_fake.json
+```
+
+`scan_github` needs `GITHUB_TOKEN` and `GITHUB_ORG` in `.env`. Use a fine-grained token with read-only organization access.
+
 ## Running tests
 
 ```
@@ -73,7 +113,7 @@ docker compose exec web python manage.py test
 
 ## Tech stack
 
-Python 3.13, Django 6.1, Django REST Framework, SQLite (development), Docker.
+Python 3.13, Django 6.1, Django REST Framework, SQLite, gunicorn, WhiteNoise, Docker, GitHub Actions.
 
 ## License
 

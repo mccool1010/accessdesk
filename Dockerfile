@@ -10,9 +10,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-RUN useradd --create-home appuser && chown -R appuser /app
+RUN SECRET_KEY=build-only python manage.py collectstatic --noinput \
+    && useradd --create-home appuser \
+    && mkdir -p /app/data \
+    && chown -R appuser /app
 USER appuser
 
 EXPOSE 8000
 
-CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-"]

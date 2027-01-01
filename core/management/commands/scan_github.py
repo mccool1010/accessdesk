@@ -2,8 +2,8 @@ import os
 from django.core.management.base import BaseCommand
 from core.models import Organization
 from django.contrib.auth.models import User
-from core.github import fetch_installations, save_installations ,  mark_removed
-from  core.audit import record 
+from core.github import fetch_installations, save_installations, mark_removed
+from core.audit import record
 
 
 class Command(BaseCommand):
@@ -22,9 +22,8 @@ class Command(BaseCommand):
         github_org = os.environ["GITHUB_ORG"]
         installations = fetch_installations(github_org, token)
         count = save_installations(organization, installations)
-        removed = mark_removed(organization,installations)
+        removed = mark_removed(organization, installations)
         for name in removed:
-            record(user,f"GitHub app removed: {name}",organization)
+            record(user, f"GitHub app removed: {name}", organization)
         self.stdout.write(f"Saved {count} apps, {len(removed)} removed")
         record(user, f"scanned GitHub: {count} apps found", organization)
-       
